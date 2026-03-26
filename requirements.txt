@@ -1,0 +1,14 @@
+flask
+flask-cors
+sarvamai
+python-dotenv
+langdetect
+requests
+langgraph
+langchain
+langchain-core
+pydantic
+openai
+pydub
+supabase
+youtube-search==2.1.2
