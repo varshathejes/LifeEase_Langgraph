@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Health Companion - LangGraph</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 380px;
+            background: white;
+            border-radius: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 90vh;
+            max-height: 800px;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 22px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .header p {
+            font-size: 13px;
+            opacity: 0.95;
+            font-style: italic;
+            line-height: 1.4;
+        }
+
+        .architecture-badge {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 10px;
+            margin-top: 8px;
+            display: inline-block;
+        }
+
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            background: #fafbfc;
+        }
+
+        .message {
+            margin-bottom: 20px;
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .message-avatar {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+
+        .user-message {
+            flex-direction: row-reverse;
+        }
+
+        .user-message .message-avatar {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .bot-message .message-avatar {
+            background: #f0f0f0;
+        }
+
+        .message-content {
+            max-width: 75%;
+            padding: 12px 16px;
+            border-radius: 14px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+
+        .user-message .message-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .bot-message .message-content {
+            background: white;
+            color: #212529;
+            border: 1px solid #e0e0e0;
+            border-bottom-left-radius: 4px;
+        }
+
+        .system-message {
+            justify-content: center;
+            margin: 16px 0;
+        }
+
+        .system-message .message-content {
+            background: #fff9e6;
+            color: #856404;
+            border: 1px solid #ffeaa7;
+            text-align: center;
+            font-size: 12px;
+            max-width: 90%;
+            border-radius: 12px;
+        }
+
+        .agent-info {
+            background: #e8f4fd;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+            font-size: 11px;
+            padding: 8px 12px;
+            margin-top: 8px;
+            border-radius: 8px;
+        }
+
+        .input-area {
+            background: white;
+            padding: 20px;
+            border-top: 2px solid #f0f0f0;
+        }
+
+        .input-container {
+            display: flex;
+            gap: 10px;
+            align-items: stretch;
+        }
+
+        input[type="text"] {
+            flex: 1;
+            padding: 14px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 14px;
+            font-size: 14px;
+            transition: all 0.3s;
+            outline: none;
+        }
+
+        input[type="text"]:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+        }
+
+        input[type="text"]:disabled {
+            background: #f5f5f5;
+            color: #999;
+            cursor: not-allowed;
+        }
+
+        .btn {
+            padding: 16px 24px;
+            border: none;
+            border-radius: 16px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-send {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-size: 20px;
+            width: 48px;
+            height: 48px;
+            padding: 0;
+            justify-content: center;
+        }
+
+        .btn-voice {
+            background: #ff6b6b;
+            color: white;
+            font-size: 20px;
+            width: 48px;
+            height: 48px;
+            padding: 0;
+            justify-content: center;
+        }
+
+        .btn-voice.recording {
+            background: #ffd93d;
+            animation: recordPulse 1.5s infinite;
+        }
+
+        @keyframes recordPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255, 217, 61, 0.7); }
+            50% { box-shadow: 0 0 0 15px rgba(255, 217, 61, 0); }
+        }
+
+        .loading {
+            display: inline-flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .loading-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: currentColor;
+            animation: loadingDot 1.4s infinite;
+        }
+
+        .loading-dot:nth-child(2) { animation-delay: 0.2s; }
+        .loading-dot:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes loadingDot {
+            0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+            40% { opacity: 1; transform: scale(1); }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                height: 100vh;
+                max-height: none;
+                border-radius: 0;
+            }
+
+            .header h1 {
+                font-size: 26px;
+            }
+
+            .header p {
+                font-size: 14px;
+            }
+
+            .chat-area {
+                padding: 20px;
+            }
+
+            .input-area {
+                padding: 20px;
+            }
+
+            .message-content {
+                font-size: 16px;
+            }
+
+            input[type="text"] {
+                font-size: 16px;
+                padding: 16px 20px;
+            }
+
+            .btn {
+                padding: 16px 24px;
+                font-size: 16px;
+            }
+        }
+
+        .chat-area::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .chat-area::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        .chat-area::-webkit-scrollbar-thumb {
+            background: #667eea;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>
+                <span>🤖</span>
+                <span>Health Companion</span>
+                <span>🛡️</span>
+            </h1>
+            <p>"Agentic AI with multi-layered safety"</p>
+            <div class="architecture-badge">LangGraph Architecture</div>
+            <div id="location-badge" style="
+                background: rgba(255,255,255,0.15);
+                padding: 3px 10px;
+                border-radius: 10px;
+                font-size: 10px;
+                margin-top: 6px;
+                display: inline-block;
+                color: rgba(255,255,255,0.85);
+            ">📍 Locating...</div>
+        </div>
+
+        <div class="chat-area" id="chat-area"></div>
+
+        <div class="input-area">
+            <div class="input-container">
+                <input type="text" id="text-input" placeholder="Type your message...">
+                <button id="send-btn" class="btn btn-send">📤</button>
+                <button id="record-btn" class="btn btn-voice">🎤</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatArea = document.getElementById('chat-area');
+        const textInput = document.getElementById('text-input');
+        const sendBtn = document.getElementById('send-btn');
+        const recordBtn = document.getElementById('record-btn');
+
+        let mediaRecorder;
+        let audioChunks = [];
+        let isProcessing = false;
+
+        // ── GPS STATE ──────────────────────────────────────────────────
+        // Cached device coordinates. Populated once on page load.
+        // Sent with every /process_text call so the location agent can use them.
+        let deviceLocation = null;
+
+        function initGeolocation() {
+            const badge = document.getElementById('location-badge');
+
+            if (!navigator.geolocation) {
+                badge.textContent = '📍 GPS not supported';
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    deviceLocation = {
+                        lat: pos.coords.latitude,
+                        lng: pos.coords.longitude
+                    };
+                    badge.textContent = `📍 ${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`;
+                    badge.style.background = 'rgba(100,255,150,0.25)';
+                    console.log('[GPS] Location acquired:', deviceLocation);
+
+                    // Keep refreshing every 60 s so the location stays current
+                    navigator.geolocation.watchPosition(
+                        (p) => {
+                            deviceLocation = { lat: p.coords.latitude, lng: p.coords.longitude };
+                            badge.textContent = `📍 ${p.coords.latitude.toFixed(4)}, ${p.coords.longitude.toFixed(4)}`;
+                        },
+                        () => {},  // silently ignore watch errors
+                        { enableHighAccuracy: true, maximumAge: 30000 }
+                    );
+                },
+                (err) => {
+                    console.warn('[GPS] Permission denied or unavailable:', err.message);
+                    badge.textContent = '📍 Location off';
+                    badge.style.background = 'rgba(255,100,100,0.25)';
+                },
+                { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+            );
+        }
+        // ──────────────────────────────────────────────────────────────
+
+        // Function to disable all inputs
+        function disableInputs() {
+            isProcessing = true;
+            textInput.disabled = true;
+            sendBtn.disabled = true;
+            recordBtn.disabled = true;
+        }
+
+        // Function to enable all inputs
+        function enableInputs() {
+            isProcessing = false;
+            textInput.disabled = false;
+            sendBtn.disabled = false;
+            recordBtn.disabled = false;
+        }
+
+        function addMessage(content, type = 'bot', agentInfo = null) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}-message`;
+            
+            const avatar = document.createElement('div');
+            avatar.className = 'message-avatar';
+            avatar.textContent = type === 'user' ? '👤' : '🤖';
+            
+            const messageContent = document.createElement('div');
+            messageContent.className = 'message-content';
+            
+            // Use innerHTML for bot messages to render HTML links, textContent for user messages for security
+            if (type === 'bot') {
+                messageContent.innerHTML = content;
+            } else {
+                messageContent.textContent = content;
+            }
+            
+            // Add agent processing info if available
+            //if (agentInfo && type === 'bot') {
+            //    const agentDiv = document.createElement('div');
+            //    agentDiv.className = 'agent-info';
+            //    agentDiv.textContent = `🔄 Agents: ${agentInfo.agents_used?.join(' → ') || 'N/A'} | Safety: ${agentInfo.safety_checks?.input_safe ? '✅' : '❌'}`;
+            //    messageContent.appendChild(agentDiv);
+            //}
+            
+            messageDiv.appendChild(avatar);
+            messageDiv.appendChild(messageContent);
+            
+            chatArea.appendChild(messageDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function addSystemMessage(content) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message system-message';
+            
+            const messageContent = document.createElement('div');
+            messageContent.className = 'message-content';
+            messageContent.textContent = content;
+            
+            messageDiv.appendChild(messageContent);
+            chatArea.appendChild(messageDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function addLoadingMessage() {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message bot-message';
+            messageDiv.id = 'loading-message';
+            
+            const avatar = document.createElement('div');
+            avatar.className = 'message-avatar';
+            avatar.textContent = '🤖';
+            
+            const messageContent = document.createElement('div');
+            messageContent.className = 'message-content';
+            
+            const loading = document.createElement('div');
+            loading.className = 'loading';
+            loading.innerHTML = '<div class="loading-dot"></div><div class="loading-dot"></div><div class="loading-dot"></div>';
+            
+            messageContent.appendChild(loading);
+            messageDiv.appendChild(avatar);
+            messageDiv.appendChild(messageContent);
+            
+            chatArea.appendChild(messageDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function removeLoadingMessage() {
+            const loadingMsg = document.getElementById('loading-message');
+            if (loadingMsg) {
+                loadingMsg.remove();
+            }
+        }
+
+        function playAudio(audioDataUrl) {
+            return new Promise((resolve, reject) => {
+                const audio = new Audio(audioDataUrl);
+                audio.oncanplaythrough = () => audio.play();
+                audio.onended = () => resolve();
+                audio.onerror = (e) => {
+                    console.error("Audio playback error:", e);
+                    addSystemMessage("Audio playback failed");
+                    reject(e);
+                };
+            });
+        }
+
+        function sendText() {
+            const text = textInput.value.trim();
+            if (!text || isProcessing) return;
+            
+            // Disable inputs immediately
+            disableInputs();
+            
+            addMessage(text, 'user');
+            textInput.value = '';
+            addLoadingMessage();
+
+            fetch('/process_text', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    text: text,
+                    // Always attach GPS so the location agent can use it
+                    device_location: deviceLocation  // null if permission denied
+                })
+            })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                return response.json();
+            })
+            .then(async data => {
+                removeLoadingMessage();
+                if (data.response) {
+                    addMessage(data.response, 'bot', data.processing_info);
+                    if (data.audio) {
+                        try {
+                            await playAudio(data.audio);
+                        } catch (e) {
+                            console.error('Audio playback error:', e);
+                        }
+                    }
+                } else {
+                    addSystemMessage('Error: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(error => {
+                removeLoadingMessage();
+                addSystemMessage('Connection Error: ' + error.message);
+                console.error('Error:', error);
+            })
+            .finally(() => {
+                // Re-enable inputs after everything is done
+                enableInputs();
+            });
+        }
+
+        function startRecording() {
+            if (isProcessing) return;
+            
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                addSystemMessage('Microphone not supported in this browser');
+                return;
+            }
+
+            navigator.mediaDevices.getUserMedia({ 
+                audio: {
+                    echoCancellation: true,
+                    noiseSuppression: true,
+                    autoGainControl: true,
+                    sampleRate: 44100
+                }
+            })
+            .then(stream => {
+                mediaRecorder = new MediaRecorder(stream, {
+                    mimeType: MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/wav'
+                });
+                audioChunks = [];
+
+                mediaRecorder.ondataavailable = event => {
+                    if (event.data.size > 0) audioChunks.push(event.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    const audioBlob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/wav' });
+                    sendAudio(audioBlob);
+                    stream.getTracks().forEach(track => track.stop());
+                };
+
+                mediaRecorder.start(1000);
+                recordBtn.classList.add('recording');
+                addSystemMessage('🎤 Recording... Tap again to stop');
+            })
+            .catch(error => {
+                console.error('Microphone error:', error);
+                addSystemMessage('Please allow microphone access');
+            });
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                recordBtn.classList.remove('recording');
+                
+                // Disable inputs as soon as recording stops
+                disableInputs();
+            }
+        }
+
+        function sendAudio(audioBlob) {
+            const formData = new FormData();
+            const fileName = audioBlob.type.includes('webm') ? 'recording.webm' : 'recording.wav';
+            formData.append('audio', audioBlob, fileName);
+
+            addLoadingMessage();
+
+            fetch('/process_audio', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                return response.json();
+            })
+            .then(async data => {
+                removeLoadingMessage();
+                if (data.transcript) {
+                    addMessage(data.transcript, 'user');
+                }
+                if (data.response) {
+                    addMessage(data.response, 'bot', data.processing_info);
+                    if (data.audio) {
+                        try {
+                            await playAudio(data.audio);
+                        } catch (e) {
+                            console.error('Audio playback error:', e);
+                        }
+                    }
+                } else {
+                    addSystemMessage('Error: ' + (data.error || 'Unknown error'));
+                }
+            })
+            .catch(error => {
+                removeLoadingMessage();
+                addSystemMessage('Connection Error: ' + error.message);
+                console.error('Error:', error);
+            })
+            .finally(() => {
+                // Re-enable inputs after everything is done
+                enableInputs();
+            });
+        }
+
+        sendBtn.addEventListener('click', sendText);
+        
+        textInput.addEventListener('keypress', event => {
+            if (event.key === 'Enter' && !isProcessing) {
+                sendText();
+            }
+        });
+
+        recordBtn.addEventListener('click', () => {
+            if (isProcessing) return;
+            
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        });
+
+        window.addEventListener('load', () => {
+            // ── Start a FRESH session on every page load ──────────────
+            // This clears all previous conversation history and resets
+            // the medtrans loop state so each visit is completely clean.
+            fetch('/new_session', { method: 'POST', credentials: 'same-origin' })
+                .then(() => console.log('[Session] New session started'))
+                .catch(err => console.warn('[Session] Could not start new session:', err));
+            // ─────────────────────────────────────────────────────────
+
+            addMessage('Hello! I\'m your AI health companion powered by LangGraph agents. You can type or speak to me in any language.', 'bot');
+
+            // ── Request GPS on load ───────────────────────────────────
+            initGeolocation();
+            // ─────────────────────────────────────────────────────────
+
+            fetch('/health')
+                .then(response => {
+                    if (!response.ok) {
+                        addSystemMessage('⚠️ Server connection issue');
+                    } else {
+                        return response.json();
+                    }
+                })
+                .then(data => {
+                    if (data && data.architecture) {
+                        addSystemMessage(`✅ Connected to ${data.architecture} server`);
+                    }
+                })
+                .catch(error => {
+                    addSystemMessage('❌ Cannot connect to server');
+                    console.error('Server error:', error);
+                });
+        });
+    </script>
+</body>
+</html>
