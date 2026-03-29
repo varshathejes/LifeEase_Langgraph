@@ -25,32 +25,18 @@ class AsyncOrchestrator:
     4. Final Response Generation
     """
     
-    def __init__(self, medical_agent, weather_agent, transport_agent, general_agent, emergency_handler, medtrans_agent=None, location_agent=None):
-        """
-        Initialize orchestrator with agent instances
-
-        Args:
-            medical_agent:     Medical agent instance
-            weather_agent:     Weather agent instance
-            transport_agent:   Transport agent instance
-            general_agent:     General agent instance (handles media/YouTube)
-            emergency_handler: Emergency handler instance
-            medtrans_agent:    MedTransAgent instance (optional)
-            location_agent:    LocationAgent adapter instance (optional)
-        """
+    def __init__(self, medical_agent, weather_agent, transport_agent, general_agent, medtrans_agent=None, location_agent=None):
         self.intent_classifier = IntentClassifier()
         self.agent_executor = AgentExecutor(
             medical_agent=medical_agent,
             weather_agent=weather_agent,
             transport_agent=transport_agent,
             general_agent=general_agent,
-            emergency_handler=emergency_handler,
             medtrans_agent=medtrans_agent,
             location_agent=location_agent,
         )
         self.aggregation_decider = AggregationStrategyDecider()
         self.response_generator = ResponseGenerator()
-
         logger.info("AsyncOrchestrator initialized")
     
     async def run_pipeline(
@@ -144,25 +130,6 @@ class AsyncOrchestrator:
         else:
             return "response_generation"
     
-    async def run_pipeline_sync(
-        self,
-        user_input: str,
-        conversation_history: List[Dict[str, str]] = None,
-        profile_data: Dict[str, Any] = None
-    ) -> Dict[str, Any]:
-        """
-        Synchronous wrapper for run_pipeline (for compatibility with sync code)
-        
-        Args:
-            user_input: User's input text
-            conversation_history: List of previous conversation messages
-            profile_data: User profile data
-            
-        Returns:
-            Dict with final_response and metadata
-        """
-        return await self.run_pipeline(user_input, conversation_history, profile_data)
-
 
 def run_orchestrator_sync(
     orchestrator: AsyncOrchestrator,
@@ -170,26 +137,7 @@ def run_orchestrator_sync(
     conversation_history: List[Dict[str, str]] = None,
     profile_data: Dict[str, Any] = None
 ) -> Dict[str, Any]:
-    """
-    Helper function to run orchestrator from synchronous code
-    
-    Args:
-        orchestrator: AsyncOrchestrator instance
-        user_input: User's input text
-        conversation_history: List of previous conversation messages
-        profile_data: User profile data
-        
-    Returns:
-        Dict with final_response and metadata
-    """
-    # Create new event loop if needed
-    try:
-        loop = asyncio.get_event_loop()
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-    
-    # Run the async pipeline
-    return loop.run_until_complete(
+    """Run the async orchestrator pipeline from synchronous Flask code."""
+    return asyncio.run(
         orchestrator.run_pipeline(user_input, conversation_history, profile_data)
     )

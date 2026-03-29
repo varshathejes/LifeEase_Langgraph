@@ -2,13 +2,10 @@ flask
 flask-cors
 sarvamai
 python-dotenv
-langdetect
 requests
-langgraph
-langchain
-langchain-core
+httpx
 pydantic
 openai
-pydub
+psycopg2-binary
 supabase
 youtube-search==2.1.2

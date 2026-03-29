@@ -4,13 +4,13 @@ Flask application using Async Orchestrator for parallel agent execution
 This is an alternative implementation that uses the async orchestrator
 for improved performance through parallel agent execution.
 """
-from flask import Flask, request, jsonify, session, render_template  # Core web framework for handling HTTP endpoints and UI rendering
-from flask_cors import CORS  # Handles Cross-Origin requests so the UI can safely talk to this backend
-import os  # Used for reading system environment variables and file paths
-import tempfile  # Used for temporarily saving incoming voice audio files before sending to STT
-import logging  # Used for tracking background processes and printing debug output in the terminal
-import re  # Regular expressions, used for stripping HTML and parsing LLM output cleanly
-from dotenv import load_dotenv  # Loads the .env file so API keys are securely accessible
+from flask import Flask, request, jsonify, session, render_template
+from flask_cors import CORS
+import os
+import tempfile
+import logging
+import re
+from dotenv import load_dotenv
 
 # ---------------------------------------------------
 # ENV + CONFIG
@@ -20,16 +20,19 @@ load_dotenv()
 from sarvamai import SarvamAI  # Official Sarvam SDK for Speech-to-Text (STT) and Text-to-Speech (TTS) inside India
 
 # Import async orchestrator
-from async_orchestrator.orchestrator import AsyncOrchestrator, run_orchestrator_sync  # The master brain module that handles intent routing and parallel execution
-from async_orchestrator.agent_adapters import create_adapted_agents  # Wraps our raw Agents so they can be processed by the Orchestrator securely
+from async_orchestrator.orchestrator import AsyncOrchestrator, run_orchestrator_sync
+from async_orchestrator.agent_adapters import create_adapted_agents
 
-# Import existing agents
-from agents.medical_triage_agent import MedicalTriageAgent  # Assesses raw symptoms and sets severity flags
-from agents.weather_agent import WeatherAgent  # Fetches current conditions or forecasts via Open-Meteo
-from agents.transport_agent import TransportAgent  # Books rides on Uber/Ola/Rapido using GPS inputs
-from agents.general_agent import GeneralAgent  # Answers general queries and fetches YouTube videos
-from agents.medtrans_agent import MedTransAgent  # Handles complex looping when medical overlaps with ride booking
-from agents.location_agent import LocationAgent  # Computes distances to nearby hospitals and handles reverse geocoding
+# Import agents
+from agents.medical_triage_agent import MedicalTriageAgent
+from agents.weather_agent import WeatherAgent
+from agents.transport_agent import TransportAgent
+from agents.general_agent import GeneralAgent
+from agents.medtrans_agent import MedTransAgent
+from agents.location_agent import LocationAgent
+
+# Import DB profile layer
+from db.profile import init_db, get_profile, upsert_profile, get_history, append_messages, clear_history
 
 logging.basicConfig(
     level=logging.INFO,
@@ -99,91 +102,46 @@ if not DEEPINFRA_API_KEY:
 client = SarvamAI(api_subscription_key=SARVAM_API_KEY)
 
 # ---------------------------------------------------
-# SESSION STATE WITH PERSISTENT STORAGE
+# SESSION HELPERS
 # ---------------------------------------------------
-import json
-from pathlib import Path
-
-SESSION_FILE = Path("session_conversations.json")
-
-def load_sessions():
-    """Load all sessions from JSON file"""
-    if SESSION_FILE.exists():
-        try:
-            with open(SESSION_FILE, 'r', encoding='utf-8') as f:
-                return json.load(f)
-        except:
-            return {}
-    return {}
-
-def save_sessions(sessions):
-    """Save all sessions to JSON file"""
-    try:
-        with open(SESSION_FILE, 'w', encoding='utf-8') as f:
-            json.dump(sessions, f, indent=2, ensure_ascii=False)
-    except Exception as e:
-        logger.error(f"Error saving sessions: {e}")
-
-session_conversations = load_sessions()
 
 def get_session_id():
-    """Get or create session ID. On a brand-new session, wipe medtrans state flags."""
+    """Get or create session ID. Resets medtrans state on new session."""
     if "session_id" not in session:
         session["session_id"] = os.urandom(16).hex()
-        # Reset medtrans loop state for every new browser session
         session["medtrans_active"] = False
         session["medtrans_followup_count"] = 0
         logger.info(f"New session created: {session['session_id']}")
     return session["session_id"]
 
 def get_conversation_history():
-    """Get conversation history for current session"""
-    sid = get_session_id()
-    if sid not in session_conversations:
-        session_conversations[sid] = []
-        save_sessions(session_conversations)
-    return session_conversations[sid]
+    """Load conversation history from Postgres."""
+    return get_history(get_session_id())
 
-def update_conversation_history(history):
-    """Update conversation history for current session"""
-    sid = get_session_id()
-    session_conversations[sid] = history
-    save_sessions(session_conversations)
+def update_conversation_history(new_messages: list):
+    """Append new messages to Postgres conversation history."""
+    append_messages(get_session_id(), new_messages)
 
 def clear_session():
-    """Clear current session's conversation history and reset medtrans state"""
+    """Clear conversation history and reset medtrans state."""
     sid = get_session_id()
-    if sid in session_conversations:
-        session_conversations[sid] = []
-        save_sessions(session_conversations)
-    # Always reset medtrans flags on clear
+    clear_history(sid)
     session["medtrans_active"] = False
     session["medtrans_followup_count"] = 0
     logger.info(f"Session cleared: {sid}")
-    return True
 
 # ---------------------------------------------------
 # ASYNC ORCHESTRATOR SETUP
 # ---------------------------------------------------
-
-# Mock emergency handler (replace with actual implementation)
-class EmergencyHandler:
-    def __init__(self):
-        self.name = "emergency_handler"
-    
-    def process(self, state):
-        """Mock process method"""
-        return state
 
 # Initialize agents
 medical_agent = MedicalTriageAgent()
 weather_agent = WeatherAgent()
 transport_agent = TransportAgent()
 general_agent = GeneralAgent(openai_api_key=OPENAI_API_KEY)
-emergency_handler = EmergencyHandler()
 location_agent = LocationAgent()
 
-# Initialize MedTransAgent (must come after transport_agent and medical_agent)
+# MedTransAgent must come after transport_agent and medical_agent
 medtrans_agent = MedTransAgent(
     transport_agent=transport_agent,
     medical_triage_agent=medical_agent
@@ -195,7 +153,6 @@ adapted_agents = create_adapted_agents(
     weather_agent=weather_agent,
     transport_agent=transport_agent,
     general_agent=general_agent,
-    emergency_handler=emergency_handler,
     location_agent=location_agent,
 )
 
@@ -206,7 +163,6 @@ try:
         weather_agent=adapted_agents["weather"],
         transport_agent=adapted_agents["transport"],
         general_agent=adapted_agents["general"],
-        emergency_handler=adapted_agents["emergency"],
         medtrans_agent=medtrans_agent,
         location_agent=adapted_agents["location"],
     )
@@ -214,6 +170,12 @@ try:
 except Exception as e:
     logger.error(f"❌ Failed to initialize async orchestrator: {e}")
     orchestrator = None
+
+# Initialize DB (create tables if needed)
+try:
+    init_db()
+except Exception as e:
+    logger.warning(f"DB init failed (profiles unavailable): {e}")
 
 # ---------------------------------------------------
 # ROUTES
@@ -243,22 +205,14 @@ def clear_session_endpoint():
 
 @app.route("/new_session", methods=["POST"])
 def new_session_endpoint():
-    """
-    Called by the frontend on every page load.
-    Generates a fresh session_id, clears any previous conversation history
-    and medtrans loop state, so each browser visit starts completely clean.
-    """
+    """Start a fresh session — clears history and medtrans state."""
     try:
-        # Force a new session ID
         old_sid = session.pop("session_id", None)
         session.pop("medtrans_active", None)
         session.pop("medtrans_followup_count", None)
-        # Clear old session data from persistent store
-        if old_sid and old_sid in session_conversations:
-            session_conversations[old_sid] = []
-            save_sessions(session_conversations)
-        # Create fresh session
-        new_sid = get_session_id()  # will generate new ID + reset flags
+        if old_sid:
+            clear_history(old_sid)
+        new_sid = get_session_id()
         logger.info(f"New session started: {new_sid} (replaced: {old_sid})")
         return jsonify({"status": "success", "session_id": new_sid}), 200
     except Exception as e:
@@ -266,7 +220,7 @@ def new_session_endpoint():
 
 @app.route("/session_info", methods=["GET"])
 def session_info():
-    """Get current session information"""
+    """Get current session information."""
     sid = get_session_id()
     history = get_conversation_history()
     return jsonify({
@@ -299,15 +253,13 @@ def process_text():
     logger.info(f"Processing text for session {sid}: '{user_text}'")
     logger.info(f"Conversation history: {len(history)} messages")
 
-    # Get elder profile (mock - replace with actual profile loading)
-    elder_profile = {
-        "name": "User",
-        "age": 70,
-        "address_area": "Chennai",
-        "address": "Chennai, Tamil Nadu",
+    # Load elder profile from DB (falls back to minimal defaults)
+    elder_profile = get_profile(sid) or {
+        "name": "User", "age": 0,
+        "address_area": "", "address": "",
     }
 
-    # Pass GPS coordinates from the request into the profile so LocationAgent can use them
+    # Merge GPS coordinates from request into profile
     device_loc = data.get("device_location") or {}
     if device_loc.get("lat") and device_loc.get("lng"):
         elder_profile["user_lat"] = device_loc["lat"]
@@ -347,13 +299,10 @@ def process_text():
             display_text = mt_result.get("response", "")
 
             # Update conversation history
-            history.append({"role": "user", "content": user_text})
-            history.append({
-                "role": "assistant",
-                "content": display_text,
-                "agent": "medtrans",
-            })
-            update_conversation_history(history)
+            update_conversation_history([
+                {"role": "user", "content": user_text},
+                {"role": "assistant", "content": display_text, "agent": "medtrans"},
+            ])
 
             # Generate audio
             audio_url = None
@@ -415,13 +364,10 @@ def process_text():
                 logger.info("[MedTrans Loop] Closed on Turn 1 (loop_closed=True)")
 
         # Update conversation history
-        history.append({"role": "user", "content": user_text})
-        history.append({
-            "role": "assistant",
-            "content": result["final_response"],
-            "agent": ",".join(agents_used),
-        })
-        update_conversation_history(history)
+        update_conversation_history([
+            {"role": "user", "content": user_text},
+            {"role": "assistant", "content": result["final_response"], "agent": ",".join(agents_used)},
+        ])
 
         logger.info("✅ Response generated successfully")
         logger.info(f"Agents used: {agents_used}")
@@ -531,11 +477,9 @@ def process_audio():
 
         logger.info(f"Processing audio transcript for session {sid}: '{transcript}'")
 
-        elder_profile = {
-            "name": "shan",
-            "age": 70,
-            "address_area": "Chennai",
-            "address": "Chennai, Tamil Nadu",
+        elder_profile = get_profile(sid) or {
+            "name": "User", "age": 0,
+            "address_area": "", "address": "",
         }
 
         # MedTrans loop branch
@@ -561,9 +505,10 @@ def process_audio():
             tts_text    = clean_for_tts(mt_result.get("tts_response") or mt_result.get("response", ""))
             display_text = mt_result.get("response", "")
 
-            history.append({"role": "user", "content": transcript})
-            history.append({"role": "assistant", "content": display_text, "agent": "medtrans"})
-            update_conversation_history(history)
+            update_conversation_history([
+                {"role": "user", "content": transcript},
+                {"role": "assistant", "content": display_text, "agent": "medtrans"},
+            ])
 
             audio_url = None
             try:
@@ -617,13 +562,10 @@ def process_audio():
                 session["medtrans_active"] = False
                 session["medtrans_followup_count"] = 0
 
-        history.append({"role": "user", "content": transcript})
-        history.append({
-            "role": "assistant",
-            "content": result["final_response"],
-            "agent": ",".join(agents_used),
-        })
-        update_conversation_history(history)
+        update_conversation_history([
+            {"role": "user", "content": transcript},
+            {"role": "assistant", "content": result["final_response"], "agent": ",".join(agents_used)},
+        ])
 
         logger.info(f"✅ Audio response generated — agents: {agents_used}")
 
@@ -665,6 +607,28 @@ def process_audio():
     finally:
         if os.path.exists(temp_path):
             os.remove(temp_path)
+
+@app.route("/profile", methods=["GET"])
+def get_profile_endpoint():
+    """Get the current session's user profile."""
+    sid = get_session_id()
+    profile = get_profile(sid)
+    if not profile:
+        return jsonify({"profile": None}), 200
+    return jsonify({"profile": profile}), 200
+
+
+@app.route("/profile", methods=["POST"])
+def save_profile_endpoint():
+    """Create or update the current session's user profile."""
+    sid = get_session_id()
+    data = request.get_json() or {}
+    try:
+        profile = upsert_profile(sid, data)
+        return jsonify({"status": "success", "profile": profile}), 200
+    except Exception as e:
+        return jsonify({"status": "error", "message": str(e)}), 500
+
 
 # ---------------------------------------------------
 # MAIN

@@ -1,60 +1,62 @@
 """
-Base agent class for all health companion agents
+BaseAgent — template skeleton for all stateful agents.
+
+Subclasses implement:
+    run(state: ConversationState) -> ConversationState
+
+Optional overrides:
+    should_run(state) -> bool   (skip without side effects)
+    on_error(state, error)      (custom failure handling)
 """
 from abc import ABC, abstractmethod
-from typing import Dict, Any
+from typing import Dict, Any, Optional
 import logging
-from graph.state import ConversationState, AgentResult
+from agents.state import ConversationState
 
 
 class BaseAgent(ABC):
-    """Base class for all agents in the health companion workflow"""
-    
     def __init__(self, name: str):
         self.name = name
         self.logger = logging.getLogger(f"agent.{name}")
-    
-    @abstractmethod
+
     def process(self, state: ConversationState) -> ConversationState:
-        """
-        Process the current state and return updated state
-        
-        Args:
-            state: Current conversation state
-            
-        Returns:
-            Updated conversation state
-        """
+        """Public entry — orchestrators and adapters call this."""
+        if not self.should_run(state):
+            return state
+        try:
+            return self.run(state)
+        except Exception as e:
+            return self.on_error(state, e)
+
+    def should_run(self, state: ConversationState) -> bool:
+        """Override to skip execution (e.g. another agent already answered)."""
+        return True
+
+    @abstractmethod
+    def run(self, state: ConversationState) -> ConversationState:
+        """Core agent logic; raise to trigger on_error."""
         pass
-    
+
+    def on_error(self, state: ConversationState, error: Exception) -> ConversationState:
+        """Default failure path — override for agent-specific fallbacks."""
+        self.log_error("run failed", error)
+        return self.update_state(state, {
+            "error_info": {"step": self.name, "message": str(error)},
+        })
+
     def log_info(self, message: str):
-        """Log info message with agent name"""
         self.logger.info(f"[{self.name}] {message}")
-    
-    def log_error(self, message: str, error: Exception = None):
-        """Log error message with agent name"""
+
+    def log_error(self, message: str, error: Optional[Exception] = None):
         if error:
-            self.logger.error(f"[{self.name}] {message}: {str(error)}")
+            self.logger.error(f"[{self.name}] {message}: {error}")
         else:
             self.logger.error(f"[{self.name}] {message}")
-    
-    def create_result(self, success: bool, data: Dict[str, Any] = None, 
-                     error: str = None, next_step: str = None) -> AgentResult:
-        """Create standardized agent result"""
-        return AgentResult(
-            success=success,
-            data=data or {},
-            error=error,
-            next_step=next_step
-        )
-    
+
     def update_state(self, state: ConversationState, updates: Dict[str, Any]) -> ConversationState:
-        """Helper to update state with new values"""
+        """Apply a dict of field updates to state."""
         for key, value in updates.items():
             if hasattr(state, key):
                 setattr(state, key, value)
-        
-        # Update processing step
         state.processing_step = self.name
-        
         return state

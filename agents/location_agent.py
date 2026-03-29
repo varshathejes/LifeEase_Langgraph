@@ -17,6 +17,9 @@ import requests
 from functools import lru_cache
 from openai import OpenAI
 
+from agents.base_agent import BaseAgent
+from agents.state import ConversationState
+
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
@@ -313,19 +316,18 @@ def _strict_filter(results, place) -> list:
 # AGENT CLASS
 # ---------------------------------------------------------------------------
 
-class LocationAgent:
+class LocationAgent(BaseAgent):
     """
     Wraps location_node logic as a class-based agent.
-    The `process(state)` method is called by LocationAgentAdapter.
+    `process(state)` is inherited from BaseAgent and delegates to `run`.
     """
 
-    name = "location_agent"
+    def __init__(self):
+        super().__init__("location_agent")
 
-    def process(self, state) -> dict:
+    def run(self, state: ConversationState) -> ConversationState:
         """
-        Entry point called by the adapter.
-        `state` is a ConversationState object.  We read the fields we need
-        and write back to `state.agent_outputs` and `state.gemma_response`.
+        Read/write `state.agent_outputs`, `state.gemma_response`, `state.final_response`, `state.tts_response`.
         """
         query = (state.english_text or state.user_input or "").lower().strip()
         profile = state.elder_profile or {}

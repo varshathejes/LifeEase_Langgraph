@@ -13,7 +13,7 @@ import requests
 from typing import Dict, Any, Optional, Tuple
 from dotenv import load_dotenv
 from agents.base_agent import BaseAgent
-from graph.state import ConversationState
+from agents.state import ConversationState
 
 # Load environment variables
 load_dotenv()
@@ -49,9 +49,8 @@ class TransportAgent(BaseAgent):
             'airport', 'station', 'market', 'mall', 'temple', 'church', 'mosque'
         }
     
-    def process(self, state: ConversationState) -> ConversationState:
-        """Process transport booking requests"""
-        
+    def run(self, state: ConversationState) -> ConversationState:
+        """Process transport booking requests."""
         try:
             self.log_info("Processing transport booking request")
             

@@ -3,13 +3,12 @@ Medical Triage Agent - Handles medical keyword detection and emergency response
 Uses Gemma-3-4B-IT via DeepInfra for robust severity prediction.
 """
 import os
-import requests
 import json
+import requests
 import logging
 from typing import Dict, Any, List, Optional
 from agents.base_agent import BaseAgent
-from graph.state import ConversationState
-from data.global_context_graph import global_context_graph
+from agents.state import ConversationState
 
 # Configuration for DeepInfra
 DEEPINFRA_API_URL = "https://api.deepinfra.com/v1/openai/chat/completions"
@@ -30,9 +29,8 @@ class MedicalTriageAgent(BaseAgent):
         if not self.deepinfra_api_key:
             self.logger.warning("DEEPINFRA_API_KEY not found - LLM triage will fail. Fallback to keyword-based triage.")
     
-    def process(self, state: ConversationState) -> ConversationState:
-        """Process user input for medical triage and emergency detection"""
-        
+    def run(self, state: ConversationState) -> ConversationState:
+        """Process user input for medical triage and emergency detection."""
         try:
             self.log_info("Processing medical triage analysis")
             
@@ -75,54 +73,16 @@ class MedicalTriageAgent(BaseAgent):
                 
                 return self.update_state(state, updates)
 
-            # 2. FALLBACK to keyword detection if LLM is unavailable or detects NOTHING
-            self.log_info("LLM triage skipped or detected nothing, checking keywords as fallback")
-            detected_tags = global_context_graph.detect_medical_tags(analysis_text)
-            
-            if not detected_tags:
-                self.log_info("No medical concerns detected via keywords either.")
-                return self.update_state(state, {
-                    "agent_outputs": {**state.agent_outputs, "medical_triage_agent": {
-                        "medical_tags_detected": False,
-                        "tags": [],
-                        "severity": "none",
-                        "triage_response": None,
-                        "method": "keywords"
-                    }}
-                })
-            
-            # Use existing keyword logic
-            severity = global_context_graph.get_severity_level(detected_tags)
-            elder_name = state.elder_profile.get("name", "") if state.elder_profile else ""
-            
-            if severity == "emergency":
-                triage_response = global_context_graph.format_emergency_response(elder_name, detected_tags)
-            else:
-                triage_response = global_context_graph.format_medical_response(elder_name, detected_tags)
-            
-            guidance = global_context_graph.get_response_guidance(detected_tags)
-            
-            updates = {
-                "medical_triage_detected": True,
-                "medical_triage_response": triage_response,
-                "medical_severity": severity,
-                "medical_tags": detected_tags,
-                "gemma_response": triage_response,
+            # 2. FALLBACK — LLM unavailable or detected nothing
+            self.log_info("LLM triage skipped or detected nothing — no medical concern found")
+            return self.update_state(state, {
                 "agent_outputs": {**state.agent_outputs, "medical_triage_agent": {
-                    "medical_tags_detected": True,
-                    "tags": detected_tags,
-                    "severity": severity,
-                    "triage_response": triage_response,
-                    "guidance": guidance,
-                    "emergency_escalation": severity == "emergency",
-                    "method": "keywords"
+                    "medical_tags_detected": False,
+                    "severity": "none",
+                    "triage_response": None,
+                    "method": "llm_none"
                 }}
-            }
-            
-            if severity == "emergency":
-                updates["processing_step"] = "emergency_triage"
-            
-            return self.update_state(state, updates)
+            })
             
         except Exception as e:
             self.log_error("Medical triage analysis failed", e)
@@ -184,9 +144,8 @@ OUTPUT MUST BE VALID JSON:
             
             content = response.json().get("choices", [{}])[0].get("message", {}).get("content", "")
             
-            # If Gemma didn't strictly follow JSON format, we might need to extract it
+            # If Gemma didn't strictly follow JSON format, extract it
             if not content.strip().startswith("{"):
-                # Simple extraction if it's trapped in text
                 import re
                 match = re.search(r'\{(?:[^{}]|)*\}', content, re.DOTALL)
                 if match:
@@ -201,9 +160,9 @@ OUTPUT MUST BE VALID JSON:
             return None
     
     def get_triage_questions(self, tags: list) -> list:
-        """Get triage questions for detected medical tags"""
-        return global_context_graph.get_triage_questions(tags)
-    
+        """Placeholder — keyword-based triage removed. Returns empty list."""
+        return []
+
     def should_escalate_immediately(self, tags: list) -> bool:
-        """Check if immediate escalation is required"""
-        return global_context_graph.should_escalate_immediately(tags)
+        """Placeholder — keyword-based triage removed. Returns False."""
+        return False

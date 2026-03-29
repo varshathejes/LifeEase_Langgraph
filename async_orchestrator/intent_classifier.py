@@ -1,22 +1,11 @@
 """
-Intent  Classification Layer using Gemma 3 4B
-"""
-"""
-Intent Classifier Module (Gemma 3 4B)
--------------------------------------
-What it is:
-This component is the brain's "receptionist." It reads the user's input
-and decides *which* specialized agents (Weather, Location, Medical, etc.) 
-need to be called to handle the request.
-
-It also determines the "Execution Type":
-- PARALLEL: If the user asks "What's the weather and find a hospital"
-- SEQUENTIAL: If agents depend on each other (e.g. diagnosing a symptom before booking a cab)
+Intent Classifier — uses Gemma 3 4B via DeepInfra to decide which agents
+to invoke and whether to run them in parallel or sequentially.
 """
 import os
 import json
 import logging
-import requests
+import httpx
 from typing import Dict, Any, List
 from .state import AgentState
 
@@ -115,6 +104,8 @@ Available agents:
 - general: Entertainment, music, movies, songs, YouTube, artists, general knowledge, technology, jokes, news
 - location: Finding nearby places (hospitals, restaurants, temples, hotels, gyms, pharmacies, ATMs, shops, etc.), current location, navigate, directions, where am I, find places near me, lost, where am i staying
 
+NOTE: Emergencies are handled automatically by the medical agent — do NOT route to a separate emergency agent.
+
 Conversation Context (for reference only — do NOT let past topics override the current query):
 {context}
 
@@ -154,36 +145,21 @@ Examples:
 Return ONLY the JSON object, no other text."""
     
     async def _call_llm(self, prompt: str) -> str:
-        """Call Gemma 3 4B via DeepInfra API"""
+        """Call Gemma 3 4B via DeepInfra API (async)."""
         messages = [
-            {
-                "role": "system",
-                "content": "You are a query classifier. Return only valid JSON."
-            },
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "system", "content": "You are a query classifier. Return only valid JSON."},
+            {"role": "user", "content": prompt}
         ]
-        
         payload = {
             "model": self.model,
             "messages": messages,
             "temperature": 0.0,
             "max_tokens": 150
         }
-        
-        # Use synchronous requests (async wrapper)
-        response = requests.post(
-            self.api_url,
-            headers=self.headers,
-            json=payload,
-            timeout=30
-        )
-        
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(self.api_url, headers=self.headers, json=payload)
         if response.status_code != 200:
             raise Exception(f"API error: {response.text}")
-        
         return response.json()["choices"][0]["message"]["content"].strip()
     
     def _parse_classification(self, response: str) -> Dict[str, Any]:

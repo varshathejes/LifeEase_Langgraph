@@ -4,7 +4,7 @@ Aggregation Strategy Decision using Gemma 3 4B
 import os
 import json
 import logging
-import requests
+import httpx
 from typing import Dict, Any
 from .state import AgentState
 
@@ -122,35 +122,21 @@ Return ONLY a valid JSON object:
 Return ONLY the JSON, no other text."""
     
     async def _call_llm(self, prompt: str) -> str:
-        """Call Gemma 3 4B via DeepInfra API"""
+        """Call Gemma 3 4B via DeepInfra API (async)."""
         messages = [
-            {
-                "role": "system",
-                "content": "You are an aggregation strategy decider. Return only valid JSON."
-            },
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "system", "content": "You are an aggregation strategy decider. Return only valid JSON."},
+            {"role": "user", "content": prompt}
         ]
-        
         payload = {
             "model": self.model,
             "messages": messages,
             "temperature": 0.0,
             "max_tokens": 50
         }
-        
-        response = requests.post(
-            self.api_url,
-            headers=self.headers,
-            json=payload,
-            timeout=30
-        )
-        
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(self.api_url, headers=self.headers, json=payload)
         if response.status_code != 200:
             raise Exception(f"API error: {response.text}")
-        
         return response.json()["choices"][0]["message"]["content"].strip()
     
     def _parse_strategy(self, response: str) -> str:

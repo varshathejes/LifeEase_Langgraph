@@ -1,16 +1,5 @@
 """
-Async Agent Execution Engine with parallel and sequential support
-"""
-"""
-Agent Execution Engine
-----------------------
-What it is:
-This module is responsible for physically running the agents. If the Intent Classifier
-determines that multiple agents are needed (e.g., Weather and Location), the Agent Executor
-runs them. 
-
-If execution_type = "parallel", it uses `asyncio.gather` to run all agents simultaneously,
-drastically reducing response times.
+Agent Execution Engine — runs agents in parallel or sequential mode.
 """
 import asyncio
 import logging
@@ -30,28 +19,14 @@ class AgentExecutor:
         weather_agent,
         transport_agent,
         general_agent,
-        emergency_handler,
         medtrans_agent=None,
         location_agent=None,
     ):
-        """
-        Initialize with agent instances.
-
-        Args:
-            medical_agent:     Medical triage agent instance
-            weather_agent:     Weather agent instance
-            transport_agent:   Transport agent instance
-            general_agent:     General agent instance (handles media/YouTube)
-            emergency_handler: Emergency handler instance
-            medtrans_agent:    MedTransAgent instance (optional, for medical+transport routing)
-            location_agent:    LocationAgent adapter instance (optional)
-        """
         self.agents = {
-            "medical": medical_agent,
-            "weather": weather_agent,
+            "medical":   medical_agent,
+            "weather":   weather_agent,
             "transport": transport_agent,
-            "general": general_agent,
-            "emergency": emergency_handler,
+            "general":   general_agent,
         }
         if location_agent is not None:
             self.agents["location"] = location_agent

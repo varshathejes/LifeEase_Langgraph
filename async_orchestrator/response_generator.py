@@ -3,7 +3,7 @@ Final Response Generation with multiple aggregation strategies
 """
 import os
 import logging
-import requests
+import httpx
 from typing import Dict, Any
 from .state import AgentState
 
@@ -203,33 +203,19 @@ Generate the final response:"""
             return self._join_responses(agent_results)
     
     async def _call_llm(self, prompt: str, max_tokens: int = 500) -> str:
-        """Call Gemma 3 4B via DeepInfra API"""
+        """Call Gemma 3 4B via DeepInfra API (async)."""
         messages = [
-            {
-                "role": "system",
-                "content": "You are a helpful elderly assistant. Provide clear, warm, and supportive responses."
-            },
-            {
-                "role": "user",
-                "content": prompt
-            }
+            {"role": "system", "content": "You are a helpful elderly assistant. Provide clear, warm, and supportive responses."},
+            {"role": "user", "content": prompt}
         ]
-        
         payload = {
             "model": self.model,
             "messages": messages,
             "temperature": 0.3,
             "max_tokens": max_tokens
         }
-        
-        response = requests.post(
-            self.api_url,
-            headers=self.headers,
-            json=payload,
-            timeout=30
-        )
-        
+        async with httpx.AsyncClient(timeout=30) as client:
+            response = await client.post(self.api_url, headers=self.headers, json=payload)
         if response.status_code != 200:
             raise Exception(f"API error: {response.text}")
-        
         return response.json()["choices"][0]["message"]["content"].strip()

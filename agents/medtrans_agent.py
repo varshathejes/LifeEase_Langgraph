@@ -15,7 +15,7 @@ import requests
 import logging
 from typing import Dict, Any, List, Optional
 
-from graph.state import ConversationState
+from agents.state import ConversationState
 
 logger = logging.getLogger(__name__)
 

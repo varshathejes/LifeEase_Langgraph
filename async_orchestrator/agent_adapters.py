@@ -3,7 +3,7 @@ Adapters to integrate existing LangGraph agents with async orchestrator
 """
 import logging
 from typing import Dict, Any
-from graph.state import ConversationState
+from agents.state import ConversationState
 
 
 logger = logging.getLogger(__name__)
@@ -172,26 +172,6 @@ class GeneralAgentAdapter(AgentAdapter):
         }
 
 
-class EmergencyHandlerAdapter(AgentAdapter):
-    """Adapter for Emergency Handler"""
-    
-    def _extract_result(self, state: ConversationState, original_input: Dict[str, Any]) -> Dict[str, Any]:
-        """Extract emergency handler result"""
-        response = state.medical_triage_response or state.gemma_response or "Emergency assessment complete"
-        
-        return {
-            "agent_name": "emergency_handler",
-            "response": response,
-            "structured_data": {
-                "severity": state.medical_severity,
-                "emergency_detected": state.medical_severity == "emergency",
-                "tags": state.medical_tags
-            },
-            "success": True
-        }
-
-
-
 class LocationAgentAdapter(AgentAdapter):
     """Adapter for Location Agent"""
 
@@ -219,29 +199,14 @@ def create_adapted_agents(
     weather_agent,
     transport_agent,
     general_agent,
-    emergency_handler,
     location_agent=None,
 ) -> Dict[str, AgentAdapter]:
-    """
-    Create adapted versions of all agents
-
-    Args:
-        medical_agent:     Medical agent instance
-        weather_agent:     Weather agent instance
-        transport_agent:   Transport agent instance
-        general_agent:     General agent instance
-        emergency_handler: Emergency handler instance
-        location_agent:    Location agent instance (optional)
-
-    Returns:
-        Dict of adapted agents
-    """
+    """Create adapted versions of all agents."""
     adapters: Dict[str, AgentAdapter] = {
-        "medical": MedicalAgentAdapter(medical_agent),
-        "weather": WeatherAgentAdapter(weather_agent),
+        "medical":   MedicalAgentAdapter(medical_agent),
+        "weather":   WeatherAgentAdapter(weather_agent),
         "transport": TransportAgentAdapter(transport_agent),
-        "general": GeneralAgentAdapter(general_agent),
-        "emergency": EmergencyHandlerAdapter(emergency_handler),
+        "general":   GeneralAgentAdapter(general_agent),
     }
     if location_agent is not None:
         adapters["location"] = LocationAgentAdapter(location_agent)
